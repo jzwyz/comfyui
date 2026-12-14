@@ -1719,9 +1719,14 @@ def pinned_hostbuf_size(size):
 
 def discard_cuda_async_error():
     try:
-        a = torch.tensor([1], dtype=torch.uint8, device=get_torch_device())
-        b = torch.tensor([1], dtype=torch.uint8, device=get_torch_device())
-        _ = a + b
+        device = get_torch_device()
+        if device.type == "cuda":
+            # Trigger the kernel launch error check without allocating inside an aimdo pageout callback.
+            torch.cuda._sleep(1)
+        else:
+            a = torch.tensor([1], dtype=torch.uint8, device=device)
+            b = torch.tensor([1], dtype=torch.uint8, device=device)
+            _ = a + b
         synchronize()
     except RuntimeError:
         #Dump it! We already know about it from the synchronous return

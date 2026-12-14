@@ -10,6 +10,7 @@ if args.list_feature_flags:
     print(json.dumps(CLI_FEATURE_FLAG_REGISTRY, indent=2))  # noqa: T201
     raise SystemExit(0)
 
+import ctypes
 import os
 import importlib.util
 import shutil
@@ -79,6 +80,14 @@ if __name__ == "__main__" and args.debug_hang:
 import comfy_aimdo.control
 
 if enables_dynamic_vram():
+    if os.path.exists("/dev/dxg") and comfy_aimdo.control.detect_vendor() == "cuda":
+        # WSL's libcuda loader maps the driver on its first call. Load it before torch for aimdo's hooks.
+        try:
+            cuda_driver = ctypes.CDLL("libcuda.so.1")
+        except OSError:
+            pass
+        else:
+            cuda_driver.cuDriverGetVersion(ctypes.byref(ctypes.c_int()))
     simple_vram_headroom = None if args.reserve_vram is None else int(args.reserve_vram * 1024 ** 3)
     comfy_aimdo.control.init(simple_vram_headroom=simple_vram_headroom, nvml_pressure=not args.disable_nvml_pressure)
 

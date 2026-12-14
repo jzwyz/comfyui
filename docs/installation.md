@@ -16,6 +16,7 @@ translations.
 
 ## Contents
 
+- [Docker Compose (NVIDIA)](#docker-compose-nvidia)
 - [Manual install (Windows, Linux)](#manual-install-windows-linux)
   - [NVIDIA](#nvidia)
   - [AMD GPUs (Linux)](#amd-gpus-linux)
@@ -32,6 +33,69 @@ translations.
 - [Sharing models with another UI](#sharing-models-with-another-ui)
 - [High-quality previews](#high-quality-previews)
 - [TLS/SSL](#tlsssl)
+
+## Docker Compose (NVIDIA)
+
+Use Docker Compose 2.30 or later with an NVIDIA GPU and a driver that supports
+CUDA 13.0. On Windows, use the Docker Desktop WSL 2 backend. On native Linux,
+configure Docker Engine with the NVIDIA Container Toolkit.
+[Docker Desktop GPU setup](https://docs.docker.com/desktop/features/gpu/) ·
+[NVIDIA Container Toolkit setup](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/install-guide.html)
+
+Run from the repository root. Stop any ComfyUI instance using the same port or
+user directory before starting the container.
+
+```bash
+mkdir -p models input output user
+docker compose up -d --build --wait
+```
+
+The Dockerfile packages the checkout, Python 3.14, CUDA-enabled PyTorch, and
+the ComfyUI and Manager dependencies installed with uv. The first build can take
+several minutes. Use `docker compose logs -f comfyui` to follow container startup.
+`--wait` waits for the web UI to respond. Open [ComfyUI](http://127.0.0.1:8188)
+once it is ready. Manager and Assets are enabled.
+
+The service uses all available GPUs and has no Compose CPU or memory limits.
+After a successful probe or a two-minute startup grace period, three consecutive
+failed HTTP checks trigger a restart. The service also starts again when Docker
+restarts unless you explicitly stopped it.
+
+The four bind mounts default to the matching repository directories. To use
+other host folders, create them first and set these variables in the shell or
+the repository's `.env` file.
+
+```dotenv
+COMFYUI_MODELS_DIR=/data/comfyui/models
+COMFYUI_INPUT_DIR=/data/comfyui/input
+COMFYUI_OUTPUT_DIR=/data/comfyui/output
+COMFYUI_USER_DIR=/data/comfyui/user
+```
+
+The published port defaults to `127.0.0.1:8188`. For LAN access, set
+`COMFYUI_BIND_IP` to the host's LAN IPv4 address, or use `0.0.0.0` to publish
+on all IPv4 interfaces. Set `COMFYUI_HOST_PORT` to change the port. Run
+`docker compose up -d --wait` to apply the settings, then connect from the
+other device using the host's LAN address. With Docker Desktop on WSL 2,
+use the Windows host address. If LAN connections time out, check inbound TCP
+rules for that port in Windows Firewall and, in mirrored mode, the Hyper-V firewall.
+[Docker Desktop networking](https://docs.docker.com/desktop/features/networking/) ·
+[WSL mirrored networking](https://learn.microsoft.com/en-us/windows/wsl/networking#mirrored-mode-networking)
+
+The container user defaults to UID and GID `1000`. Set `COMFYUI_UID` and
+`COMFYUI_GID` before the first build if the host directories are owned by a
+different user. Custom nodes are mounted from the checkout's `custom_nodes/`
+directory. Install additional node dependencies with `docker compose exec
+comfyui uv pip install`. They are kept in a virtual environment in the named
+volume and can use the packages from the image. Custom nodes with native
+extensions need Python 3.14 support. Rebuild the image after changing project
+code or the base requirements. If upgrading from the previous Compose setup,
+reinstall any additional packages you added to its virtual environment.
+
+```bash
+docker compose exec comfyui python -c 'import torch; print(torch.cuda.get_device_name(0))'
+docker compose stop
+```
 
 ## Manual install (Windows, Linux)
 

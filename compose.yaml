@@ -1,0 +1,28 @@
+services:
+  comfyui:
+    build:
+      context: .
+      args:
+        COMFYUI_UID: ${COMFYUI_UID:-1000}
+        COMFYUI_GID: ${COMFYUI_GID:-1000}
+    init: true
+    gpus: all
+    ipc: host
+    restart: unless-stopped
+    ports:
+      - "${COMFYUI_BIND_IP:-0.0.0.0}:${COMFYUI_HOST_PORT:-8188}:8188"
+    healthcheck:
+      test: ["CMD", "python", "docker/entrypoint.py", "--healthcheck"]
+      interval: 15s
+      timeout: 5s
+      start_period: 2m
+      retries: 3
+    volumes:
+      - ${COMFYUI_MODELS_DIR:-./models}:/workspace/comfyui/models
+      - ${COMFYUI_INPUT_DIR:-./input}:/workspace/comfyui/input
+      - ${COMFYUI_OUTPUT_DIR:-./output}:/workspace/comfyui/output
+      - ${COMFYUI_USER_DIR:-./user}:/workspace/comfyui/user
+      - ./custom_nodes:/workspace/comfyui/custom_nodes
+      - comfy-env:/home/comfy
+volumes:
+  comfy-env:
