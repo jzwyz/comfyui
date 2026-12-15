@@ -1,14 +1,19 @@
-FROM ghcr.io/astral-sh/uv:0.13.14-python3.14-trixie-slim
+FROM python:3.14-slim-trixie
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential ffmpeg git libgl1 libglib2.0-0t64 \
-    && rm -rf /var/lib/apt/lists/*
+RUN set -eux; \
+    sed -i 's|deb.debian.org/debian|mirrors.cloud.tencent.com/debian|g; s|security.debian.org/debian-security|mirrors.cloud.tencent.com/debian-security|g' /etc/apt/sources.list.d/debian.sources; \
+    apt-get update && apt-get install -y --no-install-recommends \
+    build-essential ca-certificates ffmpeg git libgl1 libglib2.0-0t64 \
+    && rm -rf /var/lib/apt/lists/*; \
+    python -m pip install --no-cache-dir --index-url https://mirrors.cloud.tencent.com/pypi/simple \
+    uv==0.13.14; \
+    rm -rf /root/.cache/pip
 
 WORKDIR /workspace/comfyui
-ENV UV_LINK_MODE=copy PYTHONUNBUFFERED=1
+ENV UV_LINK_MODE=copy PYTHONUNBUFFERED=1 UV_DEFAULT_INDEX=https://mirrors.cloud.tencent.com/pypi/simple
 
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv pip install --system --default-index https://download.pytorch.org/whl/cu130 torch torchvision torchaudio
+    uv pip install --system --default-index https://mirrors.cloud.tencent.com/pytorch-wheels/whl/cu130 torch torchvision torchaudio
 COPY requirements.txt manager_requirements.txt ./
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv pip install --system -r requirements.txt -r manager_requirements.txt
