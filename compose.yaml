@@ -24,5 +24,49 @@ services:
       - ${COMFYUI_USER_DIR:-./user}:/workspace/comfyui/user
       - ./custom_nodes:/workspace/comfyui/custom_nodes
       - comfy-env:/home/comfy
+
+  qwen-lora-trainer:
+    build:
+      context: ./lora-training
+      args:
+        TRAINER_UID: ${COMFYUI_UID:-1000}
+        TRAINER_GID: ${COMFYUI_GID:-1000}
+        MALTRAINER_COMMIT: ${MALTRAINER_COMMIT:-7477f0ff5d59bdfcd3bd531920321824841e6408}
+    init: true
+    gpus: all
+    ipc: host
+    restart: unless-stopped
+    depends_on:
+      comfyui:
+        condition: service_healthy
+    environment:
+      SHMILY_PHOTO_URL: ${SHMILY_PHOTO_URL:?Set SHMILY_PHOTO_URL to the Photo origin including prefix}
+      SHMILY_TRAINING_RUNNER_TOKEN: ${SHMILY_TRAINING_RUNNER_TOKEN:?Set SHMILY_TRAINING_RUNNER_TOKEN}
+    volumes:
+      - ${COMFYUI_MODELS_DIR:-./models}:/workspace/comfyui/models
+      - ${QWEN_TRAINING_WORK_DIR:-./training-work}:/workspace/training
+    command:
+      - --trainer
+      - /opt/maltrainer
+      - --models
+      - /workspace/comfyui/models
+      - --root
+      - /workspace/training
+      - --photo
+      - ${SHMILY_PHOTO_URL}
+      - --comfy
+      - http://comfyui:8188
+      - --max-attempts
+      - ${SHMILY_TRAINING_MAX_ATTEMPTS:-3}
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import os,sys,time; p='/workspace/training/runner.heartbeat'; sys.exit(0 if os.path.exists(p) and time.time()-os.path.getmtime(p)<60 else 1)"
+      interval: 15s
+      timeout: 5s
+      start_period: 2m
+      retries: 3
 volumes:
   comfy-env:

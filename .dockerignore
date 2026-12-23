@@ -23,5 +23,6 @@
 !middleware/
 !models/configs/*.yaml
 !utils/
+/lora-training/
 **/__pycache__/
 **/*.py[cod]
