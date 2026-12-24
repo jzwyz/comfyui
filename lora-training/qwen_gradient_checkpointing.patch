@@ -1,0 +1,72 @@
+--- a/maltrainer/models/qwen_image_2_1/model.py	2026-12-23 19:57:20.000000000 +0800
++++ b/maltrainer/models/qwen_image_2_1/model.py	2026-12-23 22:16:58.742650171 +0800
+@@ -15,6 +15,7 @@
+ import torch
+ from accelerate import init_empty_weights
+ from torch import nn
++from torch.utils.checkpoint import checkpoint
+ 
+ from maltrainer.models.minimax_h3.int8_convrot import (
+     enable_int8_convrot,
+@@ -80,6 +81,7 @@
+         self.inner_dim = dim
+         self.out_channels = out_channels
+         self.axes_dims_rope = axes_dims_rope
++        self.gradient_checkpointing = False
+ 
+         self.time_text_embed = TimestepProjEmbeddings(embedding_dim=dim)
+         self.txt_in = TextProjection(context_in_dim, dim, eps=eps)
+@@ -94,6 +96,10 @@
+         self.norm_out = AdaLayerNormContinuous(dim, dim, eps=eps)
+         self.proj_out = nn.Linear(dim, out_channels, bias=False)
+ 
++    def enable_gradient_checkpointing(self) -> None:
++        """Trade recomputation for much lower activation memory during training."""
++        self.gradient_checkpointing = True
++
+     def forward(
+         self,
+         hidden_states: torch.Tensor,
+@@ -150,13 +156,24 @@
+ 
+         hidden = joint
+         for block in self.transformer_blocks:
+-            hidden = block(
+-                hidden,
+-                modulation,
+-                rotary_emb=rotary_emb,
+-                attn_mask=attn_mask,
+-                target_token_mask=target_token_mask,
+-            )
++            if self.gradient_checkpointing and torch.is_grad_enabled():
++                hidden = checkpoint(
++                    block,
++                    hidden,
++                    modulation,
++                    rotary_emb,
++                    attn_mask,
++                    target_token_mask,
++                    use_reentrant=False,
++                )
++            else:
++                hidden = block(
++                    hidden,
++                    modulation,
++                    rotary_emb=rotary_emb,
++                    attn_mask=attn_mask,
++                    target_token_mask=target_token_mask,
++                )
+ 
+         hidden = self.norm_out(hidden, temb, target_token_mask)
+         pred = self.proj_out(hidden)
+--- a/maltrainer/trainers/qwen_image_2_1/model.py	2026-12-23 19:57:20.000000000 +0800
++++ b/maltrainer/trainers/qwen_image_2_1/model.py	2026-12-23 22:16:58.742650171 +0800
+@@ -24,6 +24,8 @@
+     transformer = load_qwen_image_2_1_transformer(
+         model_config["transformer_path"], device=device, dtype=dtype, grad_precision=grad_precision
+     )
++    transformer.enable_gradient_checkpointing()
++    run_metadata["gradient_checkpointing"] = True
+     run_metadata["int8_grad_precision"] = grad_precision
+ 
+     lora_config = config.get("lora", {})
